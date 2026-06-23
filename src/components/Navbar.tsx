@@ -2,41 +2,63 @@ import { useEffect } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import HoverLinks from "./HoverLinks";
 import { gsap } from "gsap";
-import { ScrollSmoother } from "gsap-trial/ScrollSmoother";
 import "./styles/Navbar.css";
 
-gsap.registerPlugin(ScrollSmoother, ScrollTrigger);
-export let smoother: ScrollSmoother;
+gsap.registerPlugin(ScrollTrigger);
+export type ScrollSmootherShim = {
+  paused(val?: boolean): boolean | void;
+  scrollTop(n: number): void;
+  scrollTo(selector: string | HTMLElement | number): void;
+  refresh(): void;
+};
+
+export const smoother: ScrollSmootherShim = (() => {
+  let _paused = false;
+  return {
+    paused(val?: boolean) {
+      if (typeof val === "undefined") return _paused;
+      _paused = !!val;
+    },
+    scrollTop(n: number) {
+      window.scrollTo(0, n || 0);
+    },
+    scrollTo(selector: string | HTMLElement | number) {
+      try {
+        if (typeof selector === "number") return window.scrollTo(0, selector);
+        const el = typeof selector === "string" ? document.querySelector(selector) : selector;
+        if (el && (el as HTMLElement).scrollIntoView) {
+          (el as HTMLElement).scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      } catch {
+        // noop
+      }
+    },
+    refresh() {
+      // no-op for native scrolling
+    },
+  };
+})();
 
 const Navbar = () => {
   useEffect(() => {
-    smoother = ScrollSmoother.create({
-      wrapper: "#smooth-wrapper",
-      content: "#smooth-content",
-      smooth: 1.7,
-      speed: 1.7,
-      effects: true,
-      autoResize: true,
-      ignoreMobileResize: true,
-    });
-
+    // No ScrollSmoother available; use native smooth scrolling shim above
     smoother.scrollTop(0);
     smoother.paused(true);
 
-    let links = document.querySelectorAll(".header ul a");
+    const links = document.querySelectorAll(".header ul a");
     links.forEach((elem) => {
-      let element = elem as HTMLAnchorElement;
+      const element = elem as HTMLAnchorElement;
       element.addEventListener("click", (e) => {
         if (window.innerWidth > 1024) {
           e.preventDefault();
-          let elem = e.currentTarget as HTMLAnchorElement;
-          let section = elem.getAttribute("data-href");
-          smoother.scrollTo(section, true, "top top");
+          const elem = e.currentTarget as HTMLAnchorElement;
+          const section = elem.getAttribute("data-href");
+          if (section) smoother.scrollTo(section);
         }
       });
     });
     window.addEventListener("resize", () => {
-      ScrollSmoother.refresh(true);
+      window.requestAnimationFrame(() => smoother.refresh());
     });
   }, []);
   return (
